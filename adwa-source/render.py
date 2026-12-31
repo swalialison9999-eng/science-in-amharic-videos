@@ -1,7 +1,11 @@
 import puppet as PP
+import act4
 import sys,cv2,numpy as np,subprocess,math,functools
 from PIL import Image,ImageDraw,ImageFont
 from tl import *
+_j=[j for j,s in enumerate(SH) if s[1]=='04'][0]
+SH[_j:_j+1]=[(SH[_j][0],'04',(415,425,2.25),(425,415,2.55)),(31.74,'04',(690,225,2.2),(690,222,2.4)),(act4.TC-.05,'04',(655,250,1.62),(650,255,1.75)),(33.42,'04',(672,378,1.06),(672,306,1.25)),(34.52,'04',(1085,440,2.1),(1055,435,1.8))]
+END=[s[0] for s in SH[1:]]+[DUR]
 cv2.setNumThreads(1);W_,H_=1920,1080;hw,hh=960,540;SS=2
 tile={'02':[(425,225,100,50,[(130,116,43,30),(266,115,33,30)])],
 '03':[(460,195,110,55,[(122,110,57,39),(295,118,48,37)]),(740,150,110,55,[(110,110,55,38),(287,110,48,37)])],
@@ -19,7 +23,7 @@ def fbm(n,seed):
         g=cv2.resize(g,None,fx=s,fy=s,interpolation=cv2.INTER_CUBIC)[2*s:2*s+n,2*s:2*s+n];o+=a*g;a*=.5
     return (o-o.min())/(o.max()-o.min())
 N1,N2=fbm(1024,1),fbm(1024,2)
-@functools.lru_cache(5)
+@functools.lru_cache(10)
 def load(k,src=None):
     im=cv2.imread(src or f'img/{k}.jpg');im=cv2.bilateralFilter(im,5,12,3)
     im=cv2.resize(im,None,fx=SS,fy=SS,interpolation=cv2.INTER_LANCZOS4)
@@ -66,7 +70,8 @@ def shot(i,t):
     cx,cy,z=(c0[j]+(c1[j]-c0[j])*e for j in range(3));z=max(z,1.05)
     im,D,lids,wat=load(k)
     act=[(fc,blink(k,f,t)) for f,fc in enumerate(lids)]
-    if k in PP.PR:
+    if k=='04':im,D=act4.pose(t,load)
+    elif k in PP.PR:
         pd=cv2.imread(f'pup/{k}_pd.png',-1).astype('f4')/65535
         g=[s for s in range(len(SH)) if SH[s][1]==k]
         im,D,POSE[i]=PP.pose(k,im,D,load(k,f'pup/{k}_p.png')[0],pd,lids,t,SH[g[0]][0],END[g[-1]],[(lid,q,b) for fc,b in act if b>.05 for q in fc])
@@ -80,7 +85,9 @@ def shot(i,t):
     if k=='09':sx=2.2*math.sin(t*23)+1.4*math.sin(t*37);sy=2.6*math.sin(t*29)
     if k=='04':
         for h in HIT:
-            if 0<=t-h<.35:z*=1+.012*math.exp(-(t-h)*14)
+            if 0<=t-h<.35:z*=1+.02*math.exp(-(t-h)*14)
+    if k=='04' and 0<=t-act4.TC<.6:
+        q=math.exp(-(t-act4.TC)*7);z*=1+.10*q;sx+=6*q*math.sin(t*61);sy+=7*q*math.sin(t*53)
     s=1344/W_/z;CAM[i]=None
     hwv,hhv=672/z,378/z;m=8
     cx=min(max(cx,hwv+m),1344-hwv-m);cy=min(max(cy,hhv+m),756-hhv-m)
@@ -102,7 +109,7 @@ def shot(i,t):
         if mk.max()>0:qx=qx+mk*am*np.sin(v*5-t*3.1+fx)
     if k in('05','11'):
         mk=np.clip((d-.12)*6,0,1)*np.clip((.75-d)*5,0,1);qy=qy+mk*1.1*np.sin(qx*.075+t*9)
-    if k=='12' or k=='04':
+    if k=='12':
         mk=np.clip((qy-(470 if k=='12' else 380))/60,0,1)*np.clip((.45-d)*8,0,1);qy=qy+mk*1.5*np.sin(qx*.11+t*8)
     MX=cv2.resize(qx,(W_,H_),interpolation=1)*SS;MY=cv2.resize(qy,(W_,H_),interpolation=1)*SS
     fr=cv2.remap(im,MX,MY,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT).astype('f4')
@@ -136,7 +143,7 @@ def shot(i,t):
         q=1;fr=fr*(1-q)+cv2.GaussianBlur(cv2.resize(fr,(480,270),interpolation=3),(0,0),5).repeat(4,0).repeat(4,1)*.42*q if q<1 else cv2.resize(cv2.GaussianBlur(cv2.resize(fr,(480,270),interpolation=3),(0,0),5),(W_,H_))*.42
     return fr
 HIT=[];CAM={};POSE={}
-CAPE={'04':[(545,270,75,175,2.6)],'12':[(630,300,60,250,2.2),(880,330,60,200,2.2),(395,330,70,210,2.0)],'03':[(560,470,60,200,1.2)]}
+CAPE={'12':[(630,300,60,250,2.2),(880,330,60,200,2.2),(395,330,70,210,2.0)],'03':[(560,470,60,200,1.2)]}
 def font(w,s):return ImageFont.truetype(f'dl/f{w}.ttf',s)
 def trim(I):
     b=I.getbbox();return np.asarray(I.crop(b)).astype('f4')
